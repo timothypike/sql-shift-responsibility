@@ -1,5 +1,8 @@
 -- Observation: shipments observed as late in snapshots captured during the night shift
 -- Use the 16:00 UTC cutoff so all snapshots are available
+-- Trusts the missed_cpt label by design: it reports what the system showed during the shift,
+-- so it skips the snapshot_time/available_at >= cpt checks that responsibility applies
+-- One row per (shipment_id, cpt) pair
 SELECT DISTINCT s.shipment_id, s.cpt
 FROM shipment_snapshots s
 WHERE s.status = 'missed_cpt'
