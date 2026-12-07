@@ -37,5 +37,25 @@ check('Late-arriving snapshot included once available (SHP-004 at 16:00)', q2.in
 check('Observed but owned by previous shift (SHP-007 in observation only)', q3.includes('SHP-007') && !q2.includes('SHP-007'))
 check('Snapshot after shift end is not an observation (SHP-003)', !q3.includes('SHP-003'))
 
+// Grain: results are (shipment_id, cpt) pairs. A shipment whose deadline moved, with a miss at each deadline,
+// appears once per deadline. Added to a fresh database so the fixture and the counts above stay unchanged.
+const pg2 = new PGlite()
+await pg2.exec(sql('01_schema_and_fixture.sql'))
+await pg2.exec(`INSERT INTO shipment_snapshots VALUES
+  ('2026-11-06 05:00:00+00', 'SHP-100', 'WH-A', '2026-11-06 04:00:00+00', '2026-11-06', 'missed_cpt', '2026-11-06 05:01:00+00'),
+  ('2026-11-06 08:00:00+00', 'SHP-100', 'WH-A', '2026-11-06 07:00:00+00', '2026-11-06', 'missed_cpt', '2026-11-06 08:01:00+00')`)
+const pairs = (await pg2.query(sql('03_responsibility_1600.sql'))).rows.filter((r) => r.shipment_id === 'SHP-100')
+check('Grain is shipment/deadline pairs (SHP-100, two CPTs, two rows)', pairs.length === 2, String(pairs.length))
+
+// Observation trusts the snapshot label by design: it reports what the system showed during the shift,
+// without the deadline checks the responsibility query applies.
+const pg3 = new PGlite()
+await pg3.exec(sql('01_schema_and_fixture.sql'))
+await pg3.exec(`INSERT INTO shipment_snapshots VALUES
+  ('2026-11-06 05:00:00+00', 'SHP-101', 'WH-A', '2026-11-06 06:00:00+00', '2026-11-06', 'missed_cpt', '2026-11-06 05:01:00+00')`)
+const early = async (file) => (await pg3.query(sql(file))).rows.map((r) => r.shipment_id).includes('SHP-101')
+check('Observation keeps a miss label seen before its CPT (SHP-101); responsibility does not',
+  (await early('04_observation_1600.sql')) && !(await early('03_responsibility_1600.sql')))
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

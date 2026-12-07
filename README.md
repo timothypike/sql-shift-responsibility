@@ -7,7 +7,7 @@ Full write-up: [timpike.dev/solutions/sql-evaluation](https://timpike.dev/soluti
 ## The questions
 
 - **Responsibility (shift lead at handover):** which shipments missed their deadline (CPT, critical pull time) during this shift? Ownership follows CPT, not promise date.
-- **Observation (operations analyst):** which late states were seen in snapshots taken during this shift? This includes shipments owned by another shift.
+- **Observation (operations analyst):** which late states were seen in snapshots taken during this shift? This includes shipments owned by another shift. It trusts the `missed_cpt` label by design, because it reports what the system showed. It does not apply the deadline checks that responsibility uses.
 
 ## Rules the queries encode
 
@@ -17,7 +17,7 @@ Full write-up: [timpike.dev/solutions/sql-evaluation](https://timpike.dev/soluti
 | Report cutoff is inclusive: `available_at <= cutoff` | A snapshot counts only once the reporting system had it |
 | A miss needs `snapshot_time >= cpt` and `available_at >= cpt` | A miss can't be recorded before the deadline passed |
 | A later `ready` status does not erase an earlier miss | Keeping only the latest status per shipment hides real misses |
-| Count each shipment once | Duplicate deliveries of the same snapshot must not double count |
+| Count each shipment/deadline pair once | Duplicate deliveries of the same snapshot must not double count. Results are `(shipment_id, cpt)` pairs, so a shipment whose deadline moved appears once per deadline |
 
 Example shift: Nov 5 night shift, America/Phoenix (UTC-7, no daylight saving): 2026-11-06 01:00 to 13:00 UTC. The updated review is at 16:00 UTC.
 
@@ -31,14 +31,14 @@ Example shift: Nov 5 night shift, America/Phoenix (UTC-7, no daylight saving): 2
 
 ## Run it
 
-Requires Node.js 20+. The test runs PostgreSQL in-process with [PGlite](https://pglite.dev), so no database install is needed.
+Requires Node.js 22+ (CI uses Node 22 LTS). The test runs PostgreSQL in-process with [PGlite](https://pglite.dev), so no database install is needed.
 
 ```bash
 npm ci
 npm test
 ```
 
-The test runs every file in `sql/` and checks the counts, the exact shipment IDs, and each edge case: shift-start and shift-end boundaries, warehouse filtering, duplicate delivery, late arrival, historical-miss preservation, and observed-versus-owned.
+The test runs every file in `sql/` and checks the counts, the exact shipment IDs, and each edge case: shift-start and shift-end boundaries, warehouse filtering, duplicate delivery, late arrival, historical-miss preservation, observed-versus-owned, the shipment/deadline grain, and the label-based observation rule.
 
 ## Files
 
